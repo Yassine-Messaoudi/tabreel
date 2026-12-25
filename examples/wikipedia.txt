@@ -1,0 +1,7 @@
+note Find out who created the Rust programming language
+open https://en.wikipedia.org/wiki/Main_Page
+type Search Wikipedia => Rust (programming language)
+press Enter
+expect Graydon Hoare
+note Found it. Now try something that is not there, to show a failure
+click Buy Rust now

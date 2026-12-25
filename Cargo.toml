@@ -1,0 +1,10 @@
+[package]
+name = "tabreel"
+version = "0.1.0"
+edition = "2024"
+description = "A browser for AI agents that records what they do as one shareable HTML replay"
+license = "MIT"
+keywords = ["browser", "ai", "agent", "mcp", "replay"]
+
+[dependencies]
+serde_json = "1.0.157"
