@@ -1,0 +1,50 @@
+# Installs the published files the way the README says, on clean machines, and uses them.
+name: downloads
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version that should be the latest, such as 0.1.1
+        required: true
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version }}
+  FILES: https://github.com/${{ github.repository }}/releases/latest/download
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64 }
+          - { os: macos-latest, name: mac-apple-silicon }
+          - { os: macos-15-intel, name: mac-intel }
+          - { os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install on Mac or Linux
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p ~/.local/bin
+          curl -fsSL $FILES/tabreel-${{ matrix.name }}.tar.gz | tar -xz -C ~/.local/bin tabreel
+          echo "TABREEL=$HOME/.local/bin/tabreel" >> "$GITHUB_ENV"
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          irm "$env:FILES/tabreel-windows-x64.zip" -OutFile "$env:TEMP\tabreel.zip"
+          Expand-Archive "$env:TEMP\tabreel.zip" "$HOME\tabreel" -Force
+          "TABREEL=$HOME\tabreel\tabreel.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Use it
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$("$TABREEL" --version | tr -d '\r')" = "tabreel $VERSION"
+          "$TABREEL" read https://example.com --replays replays | tee page.txt
+          grep -q 'link "Learn more"' page.txt
+          printf 'open https://www.rust-lang.org\nclick Install\nexpect rustup\nback\nexpect Why Rust?\n' > steps.txt
+          "$TABREEL" run steps.txt --replays replays
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"open","arguments":{"url":"https://example.com"}}}' | "$TABREEL" mcp --replays replays > mcp.txt
+          grep -q '"isError":false' mcp.txt
+          test "$(ls replays/*.html | wc -l)" -eq 3
