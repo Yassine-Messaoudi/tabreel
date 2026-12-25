@@ -28,18 +28,19 @@ pub struct Replay {
     pub path: PathBuf,
     started: Instant,
     date: String,
+    credit: bool,
     steps: Vec<Value>,
 }
 
 impl Replay {
-    pub fn new(dir: &Path) -> Result<Self, String> {
+    pub fn new(dir: &Path, credit: bool) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
         let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let date = utc(now.as_secs());
         let name = date.replace(' ', "_").replace(':', "-");
         let path = dir.join(format!("{name}_{:03}_{}.html", now.subsec_millis(), std::process::id()));
-        Ok(Replay { path, started: Instant::now(), date, steps: vec![] })
+        Ok(Replay { path, started: Instant::now(), date, credit, steps: vec![] })
     }
 
     pub fn elapsed_ms(&self) -> u64 {
@@ -53,13 +54,13 @@ impl Replay {
             "at": s.at_ms, "ms": s.ms, "url": s.url, "title": s.title, "status": s.status, "saw": s.saw, "sent": s.sent,
             "before": s.before, "after": s.after, "target": s.target,
         }));
-        std::fs::write(&self.path, render(&self.date, &self.steps)).map_err(|e| e.to_string())
+        std::fs::write(&self.path, render(&self.date, self.credit, &self.steps)).map_err(|e| e.to_string())
     }
 }
 
-fn render(date: &str, steps: &[Value]) -> String {
+fn render(date: &str, credit: bool, steps: &[Value]) -> String {
     // Page text goes inside a script tag, so "<" must never appear as itself.
-    let data = json!({"date": date, "steps": steps}).to_string().replace('<', "\\u003c");
+    let data = json!({"date": date, "credit": credit, "steps": steps}).to_string().replace('<', "\\u003c");
     include_str!("replay.html").replacen("__DATA__", &data, 1)
 }
 
@@ -90,7 +91,7 @@ mod tests {
 
     #[test]
     fn page_text_cannot_break_out_of_the_replay() {
-        let html = render("now", &[json!({"saw": "</script><script>alert(1)</script>"})]);
+        let html = render("now", true, &[json!({"saw": "</script><script>alert(1)</script>"})]);
         assert!(!html.contains("</script><script>alert"));
         assert!(html.contains("\\u003c/script>"));
     }

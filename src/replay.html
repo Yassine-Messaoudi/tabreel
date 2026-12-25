@@ -11,7 +11,8 @@
 * { box-sizing:border-box; margin:0; }
 body { background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; height:100vh; display:grid; grid-template:auto minmax(0,1fr) / 330px minmax(0,1fr); }
 header { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; padding:12px 18px; border-bottom:1px solid var(--line); }
-h1 { font-size:17px; } header span { color:var(--dim); font-size:13px; } header .bad { color:var(--bad); font-weight:600; }
+h1 { font-size:17px; } header span { color:var(--dim); font-size:13px; } header a { margin-left:auto; color:var(--dim); font-size:13px; }
+header .bad { color:var(--bad); font-weight:600; }
 #steps { overflow:auto; list-style:none; padding:8px; border-right:1px solid var(--line); }
 #steps button { width:100%; text-align:left; display:grid; grid-template-columns:26px 1fr auto; gap:6px; padding:8px; border:0; border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; }
 #steps button:hover { background:var(--panel); } #steps [aria-current=true] { background:var(--pick); }
@@ -40,7 +41,7 @@ summary { cursor:pointer; }
 </style>
 </head>
 <body>
-<header><h1 id="title"></h1><span id="info"></span><span id="fails" class="bad"></span></header>
+<header><h1 id="title"></h1><span id="info"></span><span id="fails" class="bad"></span><a id="credit" hidden href="https://github.com/Yassine-Messaoudi/tabreel" target="_blank" rel="noopener noreferrer">Made with tabreel</a></header>
 <ol id="steps"></ol>
 <main>
   <div id="url"></div>
@@ -55,7 +56,7 @@ summary { cursor:pointer; }
 </main>
 <script id="data" type="application/json">__DATA__</script>
 <script>
-const $ = id => document.getElementById(id), { date, steps } = JSON.parse($('data').textContent);
+const $ = id => document.getElementById(id), { date, steps, credit } = JSON.parse($('data').textContent);
 const NAMES = { open:'Open', click:'Click', type:'Type', press:'Press', scroll:'Scroll', back:'Go back', snapshot:'Read page', expect:'Check for', note:'Note:' };
 const say = s => `${NAMES[s.action] || s.action} ${s.detail}`.trim();
 const secs = ms => (ms / 1000).toFixed(1) + 's';
@@ -67,6 +68,7 @@ $('title').textContent = site; document.title = site + ' - tabreel replay';
 const last = steps[steps.length - 1];
 $('info').textContent = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}, ${secs(last.at + last.ms)}, ${date} UTC`;
 $('fails').textContent = bad ? `${bad} failed` : '';
+$('credit').hidden = !credit;
 $('jump').hidden = firstBad < 0; $('seek').max = steps.length - 1;
 steps.forEach((s, i) => {
   const li = document.createElement('li'), b = document.createElement('button');

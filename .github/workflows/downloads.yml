@@ -48,3 +48,5 @@ jobs:
           echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"open","arguments":{"url":"https://example.com"}}}' | "$TABREEL" mcp --replays replays > mcp.txt
           grep -q '"isError":false' mcp.txt
           test "$(ls replays/*.html | wc -l)" -eq 3
+          "$TABREEL" clip "$(ls replays/*.html | head -1)" --out clip.gif
+          test "$(head -c 6 clip.gif)" = GIF89a

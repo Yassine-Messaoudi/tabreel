@@ -271,7 +271,7 @@ impl Chrome {
             let result = self.call("Page.createIsolatedWorld", world).and_then(|w| {
                 self.call("Runtime.evaluate", json!({
                     "expression": format!("{}\n{expression}", include_str!("agent.js")),
-                    "contextId": w["executionContextId"], "returnByValue": true,
+                    "contextId": w["executionContextId"], "returnByValue": true, "awaitPromise": true,
                 }))
             });
             match result {

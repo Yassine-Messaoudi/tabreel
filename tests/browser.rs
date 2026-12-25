@@ -115,7 +115,7 @@ fn speaks_mcp() {
     let mut a = Agent::new("mcp");
     assert_eq!(a.ask("initialize", json!({"protocolVersion": "2025-06-18"}))["result"]["serverInfo"]["name"], "tabreel");
     writeln!(a.child.stdin.as_mut().unwrap(), r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#).unwrap();
-    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 11);
     assert_eq!(a.ask("nope", json!({}))["error"]["code"], -32601);
     assert_eq!(a.ask("tools/call", json!({"name": "nope"}))["error"]["code"], -32602);
     a.bad("replay", json!({}), "Nothing has been recorded");
@@ -169,6 +169,37 @@ fn replay_shows_exactly_what_the_agent_was_sent() {
     assert_eq!(steps.iter().map(|s| s["sent"].as_str().unwrap()).collect::<Vec<_>>(), sent);
     // The rest of a long page is still in the replay, but not as something the agent was sent.
     assert!(steps[0]["saw"].as_str().unwrap().contains("THE END") && !sent[0].contains("THE END"));
+}
+
+#[test]
+fn makes_clips() {
+    let url = site();
+    let mut a = Agent::new("clip");
+    a.bad("clip", json!({}), "Nothing has been recorded");
+    a.good("note", json!({"text": "Look at the shop"}), "Noted.");
+    a.good("open", json!({"url": url}), "# Shop");
+    a.good("click", json!({"target": "Save"}), "Saved");
+    a.bad("click", json!({"target": "Unicorn"}), "is called");
+    a.bad("clip", json!({"from": 2}), "both");
+    a.bad("clip", json!({"from": 2, "to": 9}), "only steps 1 to 4");
+    let path = a.good("clip", json!({}), "Clip: ").replace("Clip: ", "");
+    let frames = |path: &str| {
+        let mut gif = gif::DecodeOptions::new().read_info(std::fs::File::open(path).unwrap()).unwrap();
+        assert_eq!((gif.width(), gif.height()), (960, 692));
+        let mut delays = vec![];
+        while let Some(f) = gif.read_next_frame().unwrap() {
+            delays.push(u32::from(f.delay));
+        }
+        delays
+    };
+    let all = frames(&path);
+    // A note, a page, six frames of moving, the aim, the result and the failure.
+    assert_eq!(all.len(), 11, "{all:?}");
+    assert!((700..2000).contains(&all.iter().sum::<u32>()), "{all:?}");
+    a.good("clip", json!({"from": 1, "to": 2}), "Clip: ");
+    assert_eq!(frames(&path).len(), 2);
+    std::fs::remove_file(&path).unwrap();
+    a.finish();
 }
 
 #[test]

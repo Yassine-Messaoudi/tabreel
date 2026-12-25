@@ -1,4 +1,5 @@
 mod chrome;
+mod clip;
 mod mcp;
 mod replay;
 mod session;
@@ -14,10 +15,14 @@ const HELP: &str = "tabreel - a browser for AI agents that records what they do
   tabreel mcp            Connect to an AI app over MCP
   tabreel read URL       Print a page the way an agent sees it
   tabreel run FILE       Run a script of steps, one per line
+  tabreel clip REPLAY    Turn a replay file into a GIF to share
 
 Options:
   --show                 Show the browser window
   --replays DIR          Where replays go (default: tabreel-replays in your home folder)
+  --no-credit            Leave out the \"Made with tabreel\" mark
+  --steps 2-5            For clip: only these steps
+  --out FILE.gif         For clip: where to save it (default: next to the replay)
 
 Script steps:
   open example.com
@@ -42,11 +47,20 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let (mut show, mut replays, mut words) = (false, None, Vec::new());
+    let (mut credit, mut out, mut steps) = (true, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--show" => show = true,
             "--replays" => replays = Some(PathBuf::from(args.next().ok_or("--replays needs a folder.")?)),
+            "--no-credit" => credit = false,
+            "--out" => out = Some(PathBuf::from(args.next().ok_or("--out needs a file name.")?)),
+            "--steps" => {
+                let text = args.next().unwrap_or_default();
+                let (from, to) = text.split_once('-').unwrap_or((&text, &text));
+                let number = |n: &str| n.trim().parse::<usize>().map_err(|_| "Write --steps as 2-5.");
+                steps = Some((number(from)?, number(to)?));
+            }
             "--help" | "-h" => words.insert(0, "help".to_string()),
             "--version" | "-V" => {
                 println!("tabreel {}", env!("CARGO_PKG_VERSION"));
@@ -62,9 +76,9 @@ fn run() -> Result<(), String> {
     };
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words[..] {
-        ["mcp"] => mcp::serve(show, &replays),
+        ["mcp"] => mcp::serve(show, &replays, credit),
         ["read", url] => {
-            let mut s = Session::start(show, &replays)?;
+            let mut s = Session::start(show, &replays, credit)?;
             s.act("open", &json!({"url": url}))?;
             println!("{}", s.text);
             eprintln!("\nPage code: {} characters. Agent view: {} characters.\nReplay: {}", s.html_size, s.text.chars().count(), s.replay_path().display());
@@ -73,7 +87,7 @@ fn run() -> Result<(), String> {
         ["run", file] => {
             let script = std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
             let steps = parse(&script)?;
-            let mut s = Session::start(show, &replays)?;
+            let mut s = Session::start(show, &replays, credit)?;
             let mut result = Ok(());
             for (line, action, args) in steps {
                 match s.act(&action, &args) {
@@ -87,6 +101,17 @@ fn run() -> Result<(), String> {
             }
             println!("Replay: {}", s.replay_path().display());
             result
+        }
+        ["clip", replay] => {
+            let replay = PathBuf::from(replay);
+            let out = out.unwrap_or_else(|| replay.with_extension("gif"));
+            // Never write over the replay itself, or anything else that is not a clip.
+            if !out.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif")) {
+                return Err("The clip's file name must end in .gif.".into());
+            }
+            clip::make(&replay, &out, steps, credit)?;
+            println!("Clip: {}\nLook at it before you share it: it shows what was on the screen.", out.display());
+            Ok(())
         }
         ["help", ..] | [] => {
             print!("{HELP}");

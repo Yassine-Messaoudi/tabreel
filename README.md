@@ -4,15 +4,16 @@
 
 Your agent says it finished the job. Did it? tabreel gives an AI a real browser, and records everything it does into one HTML file. Open the file and watch each step: where it clicked, what it saw, and where it went wrong.
 
-![A tabreel replay](demo/replay.gif)
+![A tabreel clip](demo/replay.gif)
 
-The recording above is in [demo/wikipedia.html](demo/wikipedia.html). Download it and open it in any browser.
+This clip was made with `tabreel clip`. The full replay is in [demo/wikipedia.html](demo/wikipedia.html). Download it and open it in any browser.
 
 - **One-file replays.** Pictures, steps, errors, the page text and exactly what the AI was sent. Works offline, with nothing to install for the person watching.
+- **Clips to post.** Turn a replay, or only the steps that matter, into a GIF.
 - **Clean pages.** The AI gets short text with a ref for everything it can use, such as `[e12 button "Save"]`, instead of page code. Parts it was already sent are not repeated.
 - **Clear failures.** "Save is covered by a cookie banner" instead of a click that silently does nothing.
 - **Real browser.** Uses the Chrome, Brave or Edge you already have, with a separate empty profile that is deleted afterwards.
-- **Small.** One program, written in Rust, with one direct dependency.
+- **Small.** One program, written in Rust, with two direct dependencies.
 
 ## Install
 
@@ -86,6 +87,18 @@ click Sign in
 expect Welcome
 ```
 
+## Make a clip
+
+Ask your AI for a clip, or make one from any replay file:
+
+```sh
+tabreel clip replay.html                          # saves replay.gif next to it
+tabreel clip replay.html --steps 2-5              # only these steps
+tabreel clip replay.html --out clip.gif           # choose the file name
+```
+
+Replays and clips say "Made with tabreel". Use `--no-credit` to leave that out: after `mcp` or `run` for replays, and after `clip` for clips.
+
 ## How much smaller are the pages?
 
 Characters of page code compared with the full tabreel text, measured on 25 December 2026:
@@ -99,9 +112,9 @@ Characters of page code compared with the full tabreel text, measured on 25 Dece
 
 Long pages are sent 8,000 characters at a time, and only what changed is sent again.
 
-## Before you share a replay
+## Before you share a replay or clip
 
-A replay shows what was on the screen. Text typed into password, card and one-time-code fields is hidden, but names, emails, page addresses and anything else on the page are not. Look through a replay before you send it to someone.
+It shows what was on the screen. Text typed into password, card and one-time-code fields is hidden, but names, emails, page addresses and anything else on the page are not. Look through it before you send it to someone.
 
 ## What it does not do yet
 

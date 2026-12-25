@@ -24,8 +24,8 @@ fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
 }
 
 impl Session {
-    pub fn start(show_window: bool, replays: &Path) -> Result<Self, String> {
-        Ok(Session { chrome: Chrome::launch(show_window)?, replay: Replay::new(replays)?, html_size: 0, text: String::new(), known: vec![] })
+    pub fn start(show_window: bool, replays: &Path, credit: bool) -> Result<Self, String> {
+        Ok(Session { chrome: Chrome::launch(show_window)?, replay: Replay::new(replays, credit)?, html_size: 0, text: String::new(), known: vec![] })
     }
 
     pub fn replay_path(&self) -> PathBuf {

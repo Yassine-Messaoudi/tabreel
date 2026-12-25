@@ -21,10 +21,11 @@ fn tools() -> Value {
         tool("expect", "Check that the page shows some text, waiting up to 5 seconds. A miss is marked as a failure in the replay.", json!({"text": text("The text to look for.")}), json!(["text"])),
         tool("note", "Write a short note into the replay: what you are trying to do and why. People watching will read it.", json!({"text": text("The note.")}), json!(["text"])),
         tool("replay", "Get the path of the replay file for this session, so the user can open it.", json!({}), json!([])),
+        tool("clip", "Make a short GIF of this session, or of some of its steps, for sharing. It shows what was on the screen, so tell the user to look at it before they post it.", json!({"from": {"type": "integer", "minimum": 1, "description": "First step. Leave out both to use all steps."}, "to": {"type": "integer", "minimum": 1, "description": "Last step."}}), json!([])),
     ])
 }
 
-pub fn serve(show_window: bool, replays: &Path) -> Result<(), String> {
+pub fn serve(show_window: bool, replays: &Path, credit: bool) -> Result<(), String> {
     // The browser starts on first use, so connecting stays instant.
     let mut session: Option<Session> = None;
     let mut out = std::io::stdout().lock();
@@ -37,7 +38,7 @@ pub fn serve(show_window: bool, replays: &Path) -> Result<(), String> {
             Err(_) => json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "That is not JSON."}}),
             Ok(msg) => {
                 let Some(id) = msg.get("id") else { continue };
-                match handle(&msg, &mut session, show_window, replays) {
+                match handle(&msg, &mut session, show_window, replays, credit) {
                     Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
                     Err((code, message)) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}),
                 }
@@ -48,7 +49,7 @@ pub fn serve(show_window: bool, replays: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn handle(msg: &Value, session: &mut Option<Session>, show_window: bool, replays: &Path) -> Result<Value, (i32, String)> {
+fn handle(msg: &Value, session: &mut Option<Session>, show_window: bool, replays: &Path, credit: bool) -> Result<Value, (i32, String)> {
     match msg["method"].as_str().unwrap_or_default() {
         "initialize" => Ok(json!({
             "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
@@ -63,7 +64,7 @@ fn handle(msg: &Value, session: &mut Option<Session>, show_window: bool, replays
             if !tools().as_array().is_some_and(|t| t.iter().any(|t| t["name"] == name)) {
                 return Err((-32602, format!("Unknown tool \"{name}\".")));
             }
-            let result = call(name, &msg["params"]["arguments"], session, show_window, replays);
+            let result = call(name, &msg["params"]["arguments"], session, show_window, replays, credit);
             let failed = result.is_err();
             // A dead browser cannot recover, so the next call gets a fresh one.
             if matches!(&result, Err(e) if e.starts_with("Lost the browser")) {
@@ -76,15 +77,27 @@ fn handle(msg: &Value, session: &mut Option<Session>, show_window: bool, replays
     }
 }
 
-fn call(name: &str, args: &Value, session: &mut Option<Session>, show_window: bool, replays: &Path) -> Result<String, String> {
+fn call(name: &str, args: &Value, session: &mut Option<Session>, show_window: bool, replays: &Path, credit: bool) -> Result<String, String> {
     if name == "replay" {
         return match session {
             Some(s) => Ok(format!("Replay: {}", s.replay_path().display())),
             None => Err("Nothing has been recorded yet.".into()),
         };
     }
+    if name == "clip" {
+        let replay = session.as_ref().ok_or("Nothing has been recorded yet.")?.replay_path();
+        let step = |key: &str| args[key].as_u64().map(|n| n as usize);
+        let steps = match (step("from"), step("to")) {
+            (None, None) => None,
+            (Some(from), Some(to)) => Some((from, to)),
+            _ => return Err("Give both from and to, or neither.".into()),
+        };
+        let out = replay.with_extension("gif");
+        crate::clip::make(&replay, &out, steps, credit)?;
+        return Ok(format!("Clip: {}", out.display()));
+    }
     if session.is_none() {
-        *session = Some(Session::start(show_window, replays)?);
+        *session = Some(Session::start(show_window, replays, credit)?);
     }
     session.as_mut().expect("just started").act(name, args)
 }
