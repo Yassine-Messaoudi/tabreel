@@ -75,14 +75,19 @@ impl Session {
             }
             Err(e) => answer += &format!("The page could not be read: {e}"),
         }
-        if let Err(e) = self.replay.add(step) {
-            answer += &format!("\n\nWarning: the replay could not be saved: {e}");
-        }
-        match result {
+        let reply = match result {
             // The page did not change, so there is no point in sending it again.
-            Ok(()) if action == "note" => Ok("Noted.".into()),
+            Ok(()) if action == "note" => Ok("Noted.".to_string()),
             Ok(()) => Ok(answer),
             Err(e) => Err(format!("{e}\n\n{answer}")),
+        };
+        step.sent = reply.clone().unwrap_or_else(|e| e);
+        match self.replay.add(step) {
+            Ok(()) => reply,
+            Err(e) => {
+                let warn = |text: String| format!("{text}\n\nWarning: the replay could not be saved: {e}");
+                reply.map(warn).map_err(warn)
+            }
         }
     }
 

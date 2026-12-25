@@ -154,7 +154,9 @@
     const name = `${kind(el) || 'element'} ${quote(cut(label(el), 80))}`;
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { error: `${name} is disabled.` };
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    const r = [...el.getClientRects()].find(r => r.width > 0 && r.height > 0);
+    // A link around just an image: the link's own box is only a line of text high, beside the image.
+    const picture = !clean(el.innerText) && !el.matches(FIELD) ? [...el.querySelectorAll('img,svg')] : [];
+    const r = [...picture, el].flatMap(e => [...e.getClientRects()]).find(r => r.width > 0 && r.height > 0);
     if (!r) return { error: `${name} is not visible.` };
     const x = r.x + r.width / 2, y = r.y + r.height / 2;
     const hit = el.getRootNode().elementFromPoint(x, y);

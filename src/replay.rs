@@ -14,8 +14,10 @@ pub struct Step {
     pub url: String,
     pub title: String,
     pub status: Option<u64>,
-    /// What the agent was shown, as text.
+    /// The whole page as text. The agent may have been sent only part of it.
     pub saw: String,
+    /// The exact answer the agent got.
+    pub sent: String,
     /// JPEG pictures, base64. `before` exists when the agent aimed at something.
     pub before: Option<String>,
     pub after: Option<String>,
@@ -48,7 +50,7 @@ impl Replay {
     pub fn add(&mut self, s: Step) -> Result<(), String> {
         self.steps.push(json!({
             "action": s.action, "detail": s.detail, "error": s.error, "warnings": s.warnings,
-            "at": s.at_ms, "ms": s.ms, "url": s.url, "title": s.title, "status": s.status, "saw": s.saw,
+            "at": s.at_ms, "ms": s.ms, "url": s.url, "title": s.title, "status": s.status, "saw": s.saw, "sent": s.sent,
             "before": s.before, "after": s.after, "target": s.target,
         }));
         std::fs::write(&self.path, render(&self.date, &self.steps)).map_err(|e| e.to_string())

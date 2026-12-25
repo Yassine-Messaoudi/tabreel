@@ -8,7 +8,7 @@ Your agent says it finished the job. Did it? tabreel gives an AI a real browser,
 
 The recording above is in [demo/wikipedia.html](demo/wikipedia.html). Download it and open it in any browser.
 
-- **One-file replays.** Pictures, steps, errors and the page text the AI was working from. Works offline, with nothing to install for the person watching.
+- **One-file replays.** Pictures, steps, errors, the page text and exactly what the AI was sent. Works offline, with nothing to install for the person watching.
 - **Clean pages.** The AI gets short text with a ref for everything it can use, such as `[e12 button "Save"]`, instead of page code. Parts it was already sent are not repeated.
 - **Clear failures.** "Save is covered by a cookie banner" instead of a click that silently does nothing.
 - **Real browser.** Uses the Chrome, Brave or Edge you already have, with a separate empty profile that is deleted afterwards.

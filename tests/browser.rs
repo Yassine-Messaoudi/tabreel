@@ -16,9 +16,11 @@ const HOME: &str = r#"<title>Shop</title><h1>Shop</h1><p>Hello <b>there</b></p><
 <button onclick="throw new Error('kaboom')">Break</button>
 <div style="position:relative;width:200px;height:40px"><button>Buried</button><div id="cover" style="position:absolute;inset:0;background:#ccc">Banner</div></div>
 <button onclick="history.pushState(0,'','#data');fetch('/data').then(r=>r.text()).then(t=>out.textContent=t)">Load</button>
-<time datetime="2026-12-10T13:15:33Z">2 weeks ago</time> <my-el></my-el><p id="out"></p>
+<time datetime="2026-12-10T13:15:33Z">2 weeks ago</time> <my-el></my-el><a href="/next" style="font-size:10px"><img alt="Badge" width="90" height="60" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/%3E"></a><p id="out"></p>
 <script>customElements.define('my-el',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<button onclick="document.getElementById(`out`).textContent=`From shadow`">Shadow</button>'}});
 globalThis.__tr={snapshot:()=>({text:'FAKE'})}</script>"#;
+
+const LONG: &str = concat!("<title>Long</title><p id=p></p><p>THE END</p>", "<script>p.textContent='word '.repeat(4000)</script>");
 
 fn site() -> String {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -42,6 +44,7 @@ fn site() -> String {
                         std::thread::sleep(std::time::Duration::from_millis(1200));
                         ("200 OK", "Fresh data")
                     }
+                    "/long" => ("200 OK", LONG),
                     "/done" => ("200 OK", "<title>Done</title>Form sent"),
                     _ => ("404 Not Found", "<title>Missing</title>Nothing here"),
                 };
@@ -151,11 +154,31 @@ fn reads_and_fills_pages() {
 }
 
 #[test]
+fn replay_shows_exactly_what_the_agent_was_sent() {
+    let url = site();
+    let mut a = Agent::new("sent");
+    let sent = [
+        a.good("open", json!({"url": format!("{url}/long")}), "Stopped at character"),
+        a.good("note", json!({"text": "Look"}), "Noted."),
+        a.good("open", json!({"url": url}), "# Shop"),
+        a.good("click", json!({"target": "Slow"}), "lines as before"),
+        a.tool("click", json!({"target": "Unicorn"})).1,
+    ];
+    let (data, _) = a.finish();
+    let steps = data["steps"].as_array().unwrap();
+    assert_eq!(steps.iter().map(|s| s["sent"].as_str().unwrap()).collect::<Vec<_>>(), sent);
+    // The rest of a long page is still in the replay, but not as something the agent was sent.
+    assert!(steps[0]["saw"].as_str().unwrap().contains("THE END") && !sent[0].contains("THE END"));
+}
+
+#[test]
 fn moves_between_pages() {
     let url = site();
     let mut a = Agent::new("move");
     a.good("open", json!({"url": url}), "# Shop");
     a.good("click", json!({"target": "Next page"}), "## Second page");
+    a.good("back", json!({}), "# Shop");
+    a.good("click", json!({"target": "Badge"}), "## Second page");
     a.good("back", json!({}), "# Shop");
     a.good("type", json!({"target": "Name", "text": "Ann", "submit": true}), "Form sent");
     a.good("open", json!({"url": format!("{url}/lost")}), "error 404");
@@ -163,7 +186,10 @@ fn moves_between_pages() {
     a.good("click", json!({"target": "New tab"}), "now on that tab");
     a.good("expect", json!({"text": "second PAGE"}), "Second page");
     a.bad("open", json!({"url": "http://127.0.0.1:1"}), "Could not open");
-    a.finish();
+    let (data, _) = a.finish();
+    // The highlight covers the image, not the thin line of text around it.
+    let badge = &data["steps"][3];
+    assert_eq!((badge["target"][2].as_f64(), badge["target"][3].as_f64()), (Some(90.0), Some(60.0)), "{}", badge["target"]);
 }
 
 #[test]
