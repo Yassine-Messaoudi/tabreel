@@ -1,0 +1,52 @@
+# Lists a released version in the official MCP Registry, after trying its tabreel.mcpb on clean machines.
+name: registry
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version that has a tabreel.mcpb file, such as 0.2.0
+        required: true
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version }}
+  PACKAGE: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/tabreel.mcpb
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL -o tabreel.mcpb "$PACKAGE"
+      - run: $(command -v python3 || command -v python) scripts/mcpb.py try tabreel.mcpb "$VERSION"
+  publish:
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Proves to the registry that this is our repository, without a password.
+    env:
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42
+      PUBLISHER_IDENTITY: https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.42
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Get the registry's publishing tool and check its signature
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL -O "$PUBLISHER/$file" -O "$PUBLISHER/$file.sigstore.json"
+          cosign verify-blob --bundle "$file.sigstore.json" --certificate-identity "$PUBLISHER_IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
+          tar -xzf "$file" mcp-publisher
+      - name: Publish
+        run: |
+          curl -fsSL -o tabreel.mcpb "$PACKAGE"
+          python3 scripts/mcpb.py server tabreel.mcpb "$VERSION" | tee server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
