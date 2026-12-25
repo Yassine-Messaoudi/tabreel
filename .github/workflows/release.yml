@@ -1,0 +1,56 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64, native: true }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-x64, native: true }
+          - { os: macos-latest, target: aarch64-apple-darwin, name: mac-apple-silicon, native: true }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: mac-intel, native: false }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Windows users should not need the Visual C++ runtime.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup target add ${{ matrix.target }}
+      - if: matrix.native
+        run: cargo test --release --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Pack
+        run: |
+          mkdir pack out
+          cp README.md LICENSE pack/
+          cp target/${{ matrix.target }}/release/tabreel${{ runner.os == 'Windows' && '.exe' || '' }} pack/
+          if [ "$RUNNER_OS" = Windows ]; then (cd pack && 7z a ../out/tabreel-${{ matrix.name }}.zip .)
+          else tar -czf out/tabreel-${{ matrix.name }}.tar.gz -C pack tabreel README.md LICENSE; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: cd files && sha256sum tabreel-* > SHA256SUMS && cat SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "tabreel $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

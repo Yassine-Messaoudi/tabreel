@@ -16,7 +16,34 @@ The recording above is in [demo/wikipedia.html](demo/wikipedia.html). Download i
 
 ## Install
 
-You need [Rust](https://rustup.rs) and Chrome, Brave or Edge.
+You need Chrome, Brave or Edge. You do not need Rust.
+
+**Windows** (PowerShell)
+
+```powershell
+irm https://github.com/Yassine-Messaoudi/tabreel/releases/latest/download/tabreel-windows-x64.zip -OutFile "$env:TEMP\tabreel.zip"
+Expand-Archive "$env:TEMP\tabreel.zip" "$HOME\tabreel" -Force
+```
+
+The program is now `tabreel.exe` in the `tabreel` folder in your home folder.
+
+**Mac** (use `mac-intel` instead of `mac-apple-silicon` on an older Intel Mac)
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/Yassine-Messaoudi/tabreel/releases/latest/download/tabreel-mac-apple-silicon.tar.gz | tar -xz -C ~/.local/bin tabreel
+```
+
+**Linux** (x64)
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/Yassine-Messaoudi/tabreel/releases/latest/download/tabreel-linux-x64.tar.gz | tar -xz -C ~/.local/bin tabreel
+```
+
+You can also get the files, with checksums, from the [releases page](https://github.com/Yassine-Messaoudi/tabreel/releases/latest). They are not code-signed yet, so Windows or macOS may warn you if you download them with a browser.
+
+**With Rust**
 
 ```sh
 cargo install --locked --git https://github.com/Yassine-Messaoudi/tabreel
@@ -24,17 +51,25 @@ cargo install --locked --git https://github.com/Yassine-Messaoudi/tabreel
 
 ## Connect it to your AI
 
-tabreel speaks [MCP](https://modelcontextprotocol.io). For Claude Code:
+tabreel speaks [MCP](https://modelcontextprotocol.io). For Claude Code on Windows:
 
-```sh
-claude mcp add tabreel -- tabreel mcp
+```powershell
+claude mcp add --scope user tabreel -- "$HOME\tabreel\tabreel.exe" mcp
 ```
 
-For other apps, add a server with the command `tabreel` and the argument `mcp`. Then ask for something like *"Use tabreel to find the newest Rust release, then give me the replay."*
+On Mac and Linux:
+
+```sh
+claude mcp add --scope user tabreel -- ~/.local/bin/tabreel mcp
+```
+
+For other apps, add a server with the full path of the program as the command, and `mcp` as the argument. Then ask for something like *"Use tabreel to find the newest Rust release, then give me the replay."*
 
 Replays are saved in `tabreel-replays` in your home folder.
 
 ## Use it without an AI
+
+If your terminal cannot find `tabreel`, use its full path.
 
 ```sh
 tabreel read https://news.ycombinator.com   # print a page the way an agent sees it
