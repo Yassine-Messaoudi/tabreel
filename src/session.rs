@@ -5,14 +5,18 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const PAGE_CHARS: usize = 12_000;
+const PAGE_CHARS: usize = 8_000;
+/// Shorter repeats are sent again: saying "unchanged" would not save anything.
+const MIN_REPEAT: usize = 5;
 
 pub struct Session {
     chrome: Chrome,
     replay: Replay,
-    /// Size of the last page: its code, and what we made of it.
+    /// The last page: how long its code was, and all of its text.
     pub html_size: u64,
-    pub text_size: usize,
+    pub text: String,
+    /// The lines of the last page, and whether the agent has been sent each one.
+    known: Vec<(String, bool)>,
 }
 
 fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
@@ -21,7 +25,7 @@ fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
 
 impl Session {
     pub fn start(show_window: bool, replays: &Path) -> Result<Self, String> {
-        Ok(Session { chrome: Chrome::launch(show_window)?, replay: Replay::new(replays)?, html_size: 0, text_size: 0 })
+        Ok(Session { chrome: Chrome::launch(show_window)?, replay: Replay::new(replays)?, html_size: 0, text: String::new(), known: vec![] })
     }
 
     pub fn replay_path(&self) -> PathBuf {
@@ -45,7 +49,7 @@ impl Session {
             step.saw = page["text"].as_str().unwrap_or_default().into();
             self.html_size = page["html"].as_u64().unwrap_or(0);
         }
-        self.text_size = step.saw.chars().count();
+        self.text.clone_from(&step.saw);
         step.after = self.picture();
         step.status = self.chrome.status;
         step.warnings.extend(self.chrome.take_warnings());
@@ -60,7 +64,15 @@ impl Session {
             answer += &format!("Warning: {w}\n");
         }
         match &page {
-            Ok(_) => answer += &format!("Page: {}\nURL: {}\n\n{}", step.title, step.url, window(&step.saw, offset)),
+            // Notes answer with one word, so they must not count as having shown the page.
+            Ok(_) if action == "note" && result.is_ok() => {}
+            Ok(_) => {
+                if action == "snapshot" {
+                    self.known.clear();
+                }
+                let text = page_view(&step.saw, offset, &mut self.known);
+                answer += &format!("Page: {}\nURL: {}\n\n{text}", step.title, step.url);
+            }
             Err(e) => answer += &format!("The page could not be read: {e}"),
         }
         if let Err(e) = self.replay.add(step) {
@@ -242,16 +254,69 @@ impl Session {
     }
 }
 
-/// Cuts long pages, and tells the agent how to read the rest.
-fn window(text: &str, offset: usize) -> String {
-    let total = text.chars().count();
-    let part: String = text.chars().skip(offset).take(PAGE_CHARS).collect();
-    let end = offset + part.chars().count();
-    if end < total {
-        format!("{part}\n\n(Showing {offset} to {end} of {total} characters. For more, use snapshot with offset {end}.)")
-    } else {
-        part
+/// Writes the page for the agent. Parts it was already sent become one short line,
+/// and long pages are cut, with a hint on how to read the rest.
+fn page_view(text: &str, offset: usize, known: &mut Vec<(String, bool)>) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut sent = vec![false; lines.len()];
+    let (mut out, mut room, mut at, mut i) = (String::new(), PAGE_CHARS, 0, 0);
+    let mut next = None;
+    while i < lines.len() {
+        let len = lines[i].chars().count();
+        if at + len < offset {
+            at += len + 1;
+            i += 1;
+            continue;
+        }
+        let same = repeat_len(&lines[i..], known);
+        if same >= MIN_REPEAT && at >= offset {
+            out += &format!("(same {same} lines as before, from {} to {})\n", short(lines[i]), short(lines[i + same - 1]));
+            for k in i..i + same {
+                sent[k] = true;
+                at += lines[k].chars().count() + 1;
+            }
+            i += same;
+            continue;
+        }
+        let skip = offset.saturating_sub(at);
+        let part: String = lines[i].chars().skip(skip).take(room).collect();
+        let took = part.chars().count();
+        out += &part;
+        room -= took;
+        if skip + took < len {
+            next = Some(at + skip + took);
+            break;
+        }
+        out.push('\n');
+        sent[i] = skip == 0;
+        at += len + 1;
+        i += 1;
+        if room == 0 && i < lines.len() {
+            next = Some(at);
+            break;
+        }
     }
+    *known = lines.iter().map(|l| l.to_string()).zip(sent).collect();
+    let mut out = out.trim_end().to_string();
+    if let Some(next) = next {
+        out += &format!("\n\n(Stopped at character {next} of {}. For more, use snapshot with offset {next}.)", text.chars().count());
+    }
+    out
+}
+
+/// How many lines from here on the agent has already been sent, in the same order.
+fn repeat_len(lines: &[&str], known: &[(String, bool)]) -> usize {
+    (0..known.len())
+        .filter(|&j| known[j].1 && known[j].0 == lines[0])
+        .take(20)
+        .map(|j| lines.iter().zip(&known[j..]).take_while(|(l, (k, seen))| *seen && *l == k).count())
+        .max()
+        .unwrap_or(0)
+}
+
+fn short(line: &str) -> String {
+    let cut: String = line.chars().take(50).collect();
+    if cut.len() < line.len() { cut + "…" } else { cut }
 }
 
 #[cfg(test)]
@@ -261,8 +326,42 @@ mod tests {
     #[test]
     fn long_pages_are_cut_on_whole_characters() {
         let text = "é".repeat(PAGE_CHARS + 5);
-        assert!(window(&text, 0).contains(&format!("offset {PAGE_CHARS}")));
-        assert_eq!(window(&text, PAGE_CHARS), "é".repeat(5));
-        assert_eq!(window("short", 99), "");
+        assert!(page_view(&text, 0, &mut vec![]).contains(&format!("offset {PAGE_CHARS}")));
+        assert_eq!(page_view(&text, PAGE_CHARS, &mut vec![]), "é".repeat(5));
+        assert_eq!(page_view("short", 99, &mut vec![]), "");
+    }
+
+    #[test]
+    fn reading_on_misses_nothing() {
+        let text: String = (0..3000).map(|n| format!("line {n}\n")).collect();
+        let (mut offset, mut all) = (0, String::new());
+        loop {
+            let view = page_view(&text, offset, &mut vec![]);
+            let Some((part, rest)) = view.split_once("\n\n(Stopped") else {
+                all += &view;
+                break;
+            };
+            offset = rest.rsplit(' ').next().unwrap().trim_end_matches(".)").parse().unwrap();
+            all += part;
+            // The view trims the line break when it stops exactly between lines.
+            if text.chars().nth(offset - 1) == Some('\n') {
+                all.push('\n');
+            }
+        }
+        assert_eq!(all, text.trim_end());
+    }
+
+    #[test]
+    fn only_lines_already_sent_are_left_out() {
+        let menu = "a\nb\nc\nd\ne\nf";
+        let mut known = vec![];
+        assert_eq!(page_view(menu, 0, &mut known), menu);
+        assert_eq!(page_view(&format!("{menu}\nnew"), 0, &mut known), "(same 6 lines as before, from a to f)\nnew");
+        // Another order is news.
+        assert_eq!(page_view("f\ne\nd\nc\nb\na", 0, &mut known), "f\ne\nd\nc\nb\na");
+        // Lines after the cut were never sent, so they must not count as known.
+        let long = format!("{}\n{menu}", "x".repeat(PAGE_CHARS));
+        page_view(&long, 0, &mut known);
+        assert_eq!(page_view(menu, 0, &mut known), menu);
     }
 }

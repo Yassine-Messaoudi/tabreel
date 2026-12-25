@@ -65,9 +65,9 @@ fn run() -> Result<(), String> {
         ["mcp"] => mcp::serve(show, &replays),
         ["read", url] => {
             let mut s = Session::start(show, &replays)?;
-            let text = s.act("open", &json!({"url": url}))?;
-            println!("{text}");
-            eprintln!("\nPage code: {} characters. Agent view: {} characters.\nReplay: {}", s.html_size, s.text_size, s.replay_path().display());
+            s.act("open", &json!({"url": url}))?;
+            println!("{}", s.text);
+            eprintln!("\nPage code: {} characters. Agent view: {} characters.\nReplay: {}", s.html_size, s.text.chars().count(), s.replay_path().display());
             Ok(())
         }
         ["run", file] => {

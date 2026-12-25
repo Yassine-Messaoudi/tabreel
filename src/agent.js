@@ -35,24 +35,36 @@
         && !el.closest('a[href],button,label') && !el.querySelector('a[href],button,' + FIELD)) return 'clickable';
     return null;
   }
-  function label(el) {
-    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+  // "Issues 220 (220)": the second number is there for screen readers only.
+  const label = el => fullLabel(el).replace(/(\S+) \(\1\)/g, '$1');
+  // Last resort for icon buttons: the name of the icon, such as "copy icon".
+  function iconName(el) {
+    for (const i of el.querySelectorAll('svg,i,span')) {
+      const m = /(?:^|\s)(?:octicon|fa|bi|lucide|icon|mdi)-([a-z][a-z0-9-]+)/.exec(i.getAttribute('class') || '');
+      if (m) return m[1].replace(/-/g, ' ') + ' icon';
+    }
+    return '';
+  }
+  function fullLabel(el) {
+    const named = attr => (el.getAttribute(attr) || '').split(/\s+/).filter(Boolean)
       .map(i => el.getRootNode().getElementById?.(i)?.textContent).join(' ');
+    const by = named('aria-labelledby');
     const field = el.matches(FIELD);
     const isBtn = el.tagName === 'INPUT' && ['submit', 'button', 'reset'].includes(el.type);
     return clean(el.getAttribute('aria-label')) || clean(by)
       || (isBtn ? clean(el.value) || el.type : '')
       || (field ? clean([...(el.labels || [])].map(l => l.innerText).join(' ')) || clean(el.placeholder) : clean(el.innerText))
       || clean(el.title) || clean(el.querySelector?.('img[alt]')?.alt) || clean(el.querySelector?.('svg title')?.textContent)
-      || clean(el.name) || (el.tagName === 'A' ? 'to ' + cut(el.getAttribute('href') || '', 60) : '');
+      || clean(el.querySelector?.('[aria-label]')?.getAttribute('aria-label')) || clean(el.dataset?.tooltip)
+      || clean(named('aria-describedby')) || clean(el.name) || iconName(el) || (el.tagName === 'A' ? 'to ' + cut(el.getAttribute('href') || '', 60) : '');
   }
   function refOf(el) {
     let id = ids.get(el);
     if (!id) { id = 'e' + (++n); ids.set(el, id); refs.set(id, new WeakRef(el)); }
     return id;
   }
-  function describe(el, k) {
-    let s = `[${refOf(el)} ${k} ${quote(cut(label(el), 120))}`;
+  function describe(el, k, max = 300) {
+    let s = `[${refOf(el)} ${k} ${quote(cut(label(el), max))}`;
     if (k === 'select') {
       s += ` value=${quote(clean(el.selectedOptions[0]?.text))} options=${quote([...el.options].slice(0, 20).map(o => clean(o.text)).join(', ') + (el.options.length > 20 ? ', …' : ''))}`;
     } else if (k === 'checkbox' || k === 'radio' || k === 'switch') {
@@ -92,8 +104,9 @@
         const k = kind(node);
         if (k) {
           if (block && !cell) flush();
-          cur += ' ' + describe(node, k) + ' ';
-          const long = !node.matches(FIELD) && clean(node.innerText).length > 120;
+          // A link around a whole card: name it briefly, then read the card as normal text.
+          const long = !node.matches(FIELD) && clean(node.innerText).length > 300;
+          cur += ' ' + describe(node, k, long ? 40 : 300) + ' ';
           if (!long) { if (block && !cell) flush(); return; }
         }
         if ((t === 'TIME' || t === 'RELATIVE-TIME') && node.getAttribute('datetime')) {
@@ -132,7 +145,7 @@
     let hit = all.filter(a => a[1] === want);
     if (!hit.length) hit = all.filter(a => a[1].includes(want));
     if (!hit.length) return { error: `Nothing to use on this page is called "${target}".` };
-    if (hit.length > 1) return { error: `"${target}" matches ${hit.length} things. Use one of: ${hit.slice(0, 8).map(h => describe(h[0], h[2])).join(' ')}` };
+    if (hit.length > 1) return { error: `"${target}" matches ${hit.length} things. Use one of: ${hit.slice(0, 8).map(h => describe(h[0], h[2], 80)).join(' ')}` };
     return { el: hit[0][0] };
   }
   function locate(target) {

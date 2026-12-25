@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 const HOME: &str = r#"<title>Shop</title><h1>Shop</h1><p>Hello <b>there</b></p><p style="display:none">SECRETLY HIDDEN</p>
-<a href="/next">Next page</a> <a href="/icon"><i></i></a> <label><input type="checkbox">I agree to the <a href="/terms">terms</a></label> <a href="/next" target="_blank">New tab</a>
+<a href="/next">Next page</a> <a href="/icon"><i></i></a> <a href="/n">Issues <b>7</b> (7)</a> <button><i class="icon icon-copy"></i></button> <label><input type="checkbox">I agree to the <a href="/terms">terms</a></label> <a href="/next" target="_blank">New tab</a>
 <form action="/done"><label>Name <input name="name"></label><label>Password <input type="password" name="p"></label>
 <select aria-label="Size"><option>Small</option><option>Large</option></select><input type="date" aria-label="Day">
 <button type="button" onclick="document.title='saved';out.textContent='Saved '+document.querySelector('[name=name]').value">Save</button><button>Send</button></form>
@@ -128,6 +128,7 @@ fn reads_and_fills_pages() {
     assert!(page.contains("Hello there") && page.contains("link \"Next page\"]") && page.contains("button \"Off\" disabled"), "{page}");
     assert!(page.contains("link \"to /icon\"]") && page.contains("checkbox \"I agree to the terms\"] [") && page.matches("Password").count() == 1, "{page}");
     assert!(!page.contains("SECRETLY") && !page.contains("FAKE"), "{page}");
+    assert!(page.contains("link \"Issues 7\"]") && page.contains("button \"copy icon\"]"), "{page}");
     assert!(page.contains("2 weeks ago (2026-12-10T13:15:33Z)"), "{page}");
     // The click must not return before the data it asked for has arrived.
     a.good("click", json!({"target": "Load"}), "Fresh data");
@@ -177,12 +178,14 @@ fn explains_what_went_wrong() {
     a.bad("click", json!({"target": "Unicorn"}), "is called \"Unicorn\"");
     a.good("click", json!({"target": "Ask"}), "Answer false");
     a.good("click", json!({"target": "Break"}), "kaboom");
-    a.good("click", json!({"target": "Slow"}), "Page:");
+    let slow = a.good("click", json!({"target": "Slow"}), "lines as before");
+    assert!(!slow.contains("Hello there"), "{slow}");
+    a.good("snapshot", json!({}), "Hello there");
     a.good("expect", json!({"text": "Late news"}), "Late news");
     a.bad("expect", json!({"text": "Never"}), "does not show");
     a.good("note", json!({"text": "</script><b>hi"}), "Noted.");
     let (data, _) = a.finish();
     let steps = data["steps"].as_array().unwrap();
     assert_eq!(steps.iter().filter(|s| s["error"].is_string()).count(), 6);
-    assert_eq!(steps[11]["detail"], "</script><b>hi");
+    assert_eq!(steps[12]["detail"], "</script><b>hi");
 }
